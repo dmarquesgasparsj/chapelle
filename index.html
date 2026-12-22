@@ -2,11 +2,11 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101917;color:#fff4db;font:16px system-ui;text-align:center}main{max-width:410px;margin:auto;padding:12px}h1{font:30px Georgia;margin:5px}small{color:#efbd7c;letter-spacing:2px}button,input{font:inherit;border:0;border-radius:12px;background:#243631;color:inherit;padding:11px 6px;margin:3px 0;width:100%}button:active,.on{background:#efbd7c;color:#182722}div{display:flex;gap:5px}p{font:21px/1.35 Georgia;margin:12px 0}output{font:42px monospace;display:block;margin:10px}iframe{width:100%;height:205px;border:0}a{color:#efbd7c}
 </style><main>
-<section id="home"><small>CHAPELLE · 2</small>
-<button class="on" onclick="prier()">Prie en Chemin · Aujourd’hui</button><button onclick="show('music')">Taizé · Glorious · Tibériade</button><button onclick="testSon()" id="test">Tester le son · 3 notes</button><div id="times"></div>
-<button onclick="start(0)">Silence · cloche au début et à la fin</button><button onclick="start(1)">Accords doux · puis silence</button><button onclick="start(2)">Relire ma journée · à lire</button>
+<section id="home"><small>CHAPELLE · 2.1</small>
+<button class="on" onclick="prier()">Prie en Chemin · Aujourd’hui</button><button onclick="show('music')">Taizé · Glorious · Tibériade</button><div id="times"></div>
+<button onclick="start(0)">Silence · cloche au début et à la fin</button><button onclick="start(1)">Accords doux · puis silence</button><button onclick="start(2)">Relire ma journée · musique douce</button>
 </section>
-<section hidden id="session"><small id="label"></small><output id="clock"></output><p id="verse"></p><div><button id="pauseBtn" onclick="toggle()">Pause</button><button onclick="stopAll()">Terminer</button></div></section>
+<section hidden id="session"><small id="label"></small><output id="clock"></output><p id="verse"></p><button hidden id="musicBtn" onclick="switchMusic()"></button><div><button id="pauseBtn" onclick="toggle()">Pause</button><button onclick="stopAll()">Terminer</button></div></section>
 <section hidden id="music"><button onclick="stopAll()">‹ Chapelle</button><article id="player"></article><div id="links"></div>
 <button onclick="liste('PLi7R80OHX-5aZeetHk1sUIMVqr5HZqDOe')">Taizé · Chants de Taizé</button>
 <button onclick="liste('PLGkF6dyeiGFLutxOjfA4-JhlEnKbvUYhq')">Glorious · Ruah</button>
@@ -18,26 +18,49 @@ let mins=15,ctx,mode,left,end,paused,timer,voices=[],lock
 function show(id){window.scrollTo(0,0);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)}
 for(let n of [5,15,30,45,60]){
 let b=document.createElement('button');b.textContent=n+'′';b.onclick=()=>{mins=n;for(let x of el('times').children)x.classList.toggle('on',x===b)};el('times').append(b);if(n===15)b.click()}
-async function testSon(){
-const b=el('test');b.textContent='Activation du son…'
-try{sound();await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,900))])
-if(ctx.state!=='running')throw Error()
-for(let f of [392,494,587]){b.textContent='♪ '+f+' Hz · vérifier le volume';tone(f,.65,.14,.025);await new Promise(r=>setTimeout(r,700))}
-b.textContent='Rejouer les 3 notes'
-}catch{b.textContent='Son bloqué · réessayer'}}
+let music=true
+function musicButton(){
+ el('musicBtn').hidden=mode!==2
+ el('musicBtn').textContent=music?'Couper la musique':'Activer la musique'
+}
+function switchMusic(){
+ music=!music;musicButton();chord=-1
+ if(!music)hush()
+ else if(!paused){sound();tick()}
+}
+function fond(t){
+ const n=Math.floor(t/12)
+ if(!music||chord===n||left<=0)return
+ chord=n
+ const score=[[50,57,64,66],[47,54,62,69],[43,50,59,66],[45,52,59,62],[50,57,61,66],[42,49,57,64],[43,50,59,62],[45,52,57,64]]
+ const duration=Math.min(left,19-t%12)
+ score[n%score.length].forEach((note,i)=>{
+  const o=ctx.createOscillator(),g=ctx.createGain(),now=ctx.currentTime
+  o.frequency.value=440*2**((note-69)/12)
+  o.connect(g).connect(ctx.destination)
+  const peak=[.024,.018,.014,.009][i]
+  g.gain.setValueAtTime(0,now)
+  g.gain.linearRampToValueAtTime(peak,now+Math.min(duration*.42,4+i))
+  g.gain.linearRampToValueAtTime(peak*.85,now+duration*.62)
+  g.gain.linearRampToValueAtTime(0,now+duration)
+  o.start();o.stop(now+duration);voices.push(o)
+  o.onended=()=>voices=voices.filter(x=>x!==o)
+ })
+}
 function sound(){ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}
 function tone(f,d,v,a){let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.value=f;o.connect(g).connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.00001,t+d);o.start();o.stop(t+d);voices.push(o);o.onended=()=>voices=voices.filter(x=>x!==o)}
 function bell(){tone(523,4,.065,.02);tone(786,3,.025,.02)}
 function hush(){voices.forEach(o=>o.stop());voices=[]}
 const steps=['Me rendre présent à Dieu. Lui demander sa lumière.','Pour quoi ai-je envie de dire merci aujourd’hui ?','Revoir ma journée. Où ai-je goûté la paix ? Qu’est-ce qui m’a troublé ?','Pour quoi ai-je besoin de demander pardon ?','Confier demain au Seigneur. Quel petit pas puis-je faire ?']
 let chord
-function start(m){sound();mode=m;left=mins*60;paused=false;chord=-1;end=Date.now()+left*1000;show('session');el('pauseBtn').hidden=false;el('pauseBtn').textContent='Pause';bell();tick();timer=setInterval(tick,250);navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}
+function start(m){sound();mode=m;music=true;musicButton();left=mins*60;paused=false;chord=-1;end=Date.now()+left*1000;show('session');el('pauseBtn').hidden=false;el('pauseBtn').textContent='Pause';bell();tick();timer=setInterval(tick,250);navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}
 function tick(){if(paused)return;left=Math.max(0,Math.ceil((end-Date.now())/1000));let t=mins*60-left
 el('clock').textContent=[Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':')
 el('label').textContent=mode===2?'RELECTURE':mode===1&&t<120?'ACCORDS DOUX':'SILENCE'
 el('verse').textContent=mode===2?steps[Math.min(4,Math.floor(t/(mins*12)))]:t<10?'Me voici, Seigneur.':''
+if(mode===2)fond(t)
 if(mode===1&&t<120&&chord!==Math.floor(t/10)){chord=Math.floor(t/10);for(let f of [[196,247,294],[165,196,247],[131,196,247],[147,220,294]][chord%4])tone(f,Math.min(14,120-t),.033,Math.min(2,(120-t)/2))}
-if(!left){clearInterval(timer);bell();lock?.release();el('pauseBtn').hidden=true;el('verse').textContent='Amen.'}}
+if(!left){clearInterval(timer);el('musicBtn').hidden=true;hush();bell();lock?.release();el('pauseBtn').hidden=true;el('verse').textContent='Amen.'}}
 function toggle(){if(paused){end=Date.now()+left*1000;chord=-1;sound()}else hush();paused=!paused;el('pauseBtn').textContent=paused?'Reprendre':'Pause'}
 function stopAll(){clearInterval(timer);lock?.release();hush();el('player').replaceChildren();el('links').replaceChildren();show('home')}
 try{el('url').value=localStorage.playlist||''}catch{}
