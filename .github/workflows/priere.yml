@@ -1,0 +1,34 @@
+name: Méditation quotidienne
+on:
+  schedule:
+    - cron: '17 23,4,10 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/priere.yml','index.html']
+permissions:
+  contents: write
+jobs:
+  actualiser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import datetime as dt, json, re, urllib.request, zoneinfo, pathlib
+          p=pathlib.Path('jours.json')
+          data=json.loads(p.read_text()) if p.exists() else {}
+          today=dt.datetime.now(zoneinfo.ZoneInfo("Europe/Paris")).date()
+          for n in [0,1]:
+              d=(today+dt.timedelta(days=n)).strftime('%d-%m-%Y')
+              try:
+                  html=urllib.request.urlopen('https://prieenchemin.org/evangile-du-jour/'+d+'/',timeout=25).read().decode()
+                  url=re.search(r'https://cdn\.prayasyougo\.org/prayers/media/[\da-f-]+\.mp3',html).group()
+                  if url not in [v for k,v in data.items() if k!=d]: data[d]=url
+              except Exception as e: print(e)
+          if today.strftime('%d-%m-%Y') not in data: raise RuntimeError('Méditation absente')
+          p.write_text(json.dumps(dict(list(data.items())[-8:]),indent=2))
+          PY
+          git config user.name github-actions[bot]
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jours.json
+          git diff --cached --quiet || (git commit -m "Méditations du jour" && git push)
