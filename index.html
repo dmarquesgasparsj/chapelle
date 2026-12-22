@@ -1,13 +1,26 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapelle</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101917;color:#fff4db;font:16px system-ui;text-align:center}main{max-width:410px;margin:auto;padding:12px}h1{font:30px Georgia;margin:5px}small{color:#efbd7c;letter-spacing:2px}button,input{font:inherit;border:0;border-radius:12px;background:#243631;color:inherit;padding:11px 6px;margin:3px 0;width:100%}button:active,.on{background:#efbd7c;color:#182722}div{display:flex;gap:5px}p{font:21px/1.35 Georgia;margin:12px 0}output{font:42px monospace;display:block;margin:10px}iframe{width:100%;height:205px;border:0}a{color:#efbd7c}
-</style><main>
-<section id="home"><small>CHAPELLE · 2.1</small>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#fff4db;font:16px system-ui;text-align:center}main{max-width:410px;margin:auto;padding:12px}h1{font:30px Georgia;margin:5px}small{color:#efbd7c;letter-spacing:2px}button,input{font:inherit;border:0;border-radius:12px;background:#243631;color:inherit;padding:11px 6px;margin:3px 0;width:100%}button:active,.on{background:#efbd7c;color:#182722}div{display:flex;gap:5px}p{font:21px/1.35 Georgia;margin:12px 0}output{font:42px monospace;display:block;margin:10px}iframe{width:100%;height:205px;border:0}a{color:#efbd7c}
+body.dark main{opacity:.13}main{transition:opacity 1s}#passage,#word{white-space:pre-line;text-align:left;font:20px/1.5 Georgia;overflow-wrap:anywhere;margin:12px 0}#word{color:#efbd7c;font-size:17px}select{width:100%;font-size:16px}#datePick{color-scheme:dark}input{min-width:0}button{touch-action:manipulation}</style><link rel="icon" href="chapelle.svg"><link rel="apple-touch-icon" href="chapelle.svg"><main>
+<section id="home"><small>CHAPELLE · 3</small><button id="gbtn" onclick="show('gospel');readDay(today())">Évangile · Calendrier</button>
 <button class="on" onclick="prier()">Prie en Chemin · Aujourd’hui</button><button onclick="show('music')">Taizé · Glorious · Tibériade</button><div id="times"></div>
-<button onclick="start(0)">Silence · cloche au début et à la fin</button><button onclick="start(1)">Accords doux · puis silence</button><button onclick="start(2)">Relire ma journée · musique douce</button>
-</section>
+<button onclick="start(0)">Silence</button><button onclick="start(1)">Accords doux · puis silence</button><button onclick="start(2)">Relire ma journée · musique douce</button>
+<button onclick="show('prefs')">Réglages</button></section><section id="gospel" hidden>
+<button onclick="show('home')">‹ Chapelle</button>
+<div><button onclick="dayMove(-1)">‹</button><button onclick="dayMove(0)">Aujourd’hui</button><button onclick="dayMove(1)">›</button></div>
+<input type="date" id="datePick" onchange="if(this.value)readDay(this.value)">
+<aside id="feast"></aside><h3 id="ref"></h3><select id="mass" hidden></select>
+<div><button onclick="langue(false)">Français</button><button onclick="langue(true)">Ελληνικά</button></div>
+<button id="talk" onclick="speak()">Écouter en français</button>
+<aside id="word"></aside><article id="passage"></article>
+<a id="aelf">© AELF · Messe du jour</a><br><a href="https://github.com/morphgnt/sblgnt">Grec · SBLGNT © SBL & Logos, 2010 · MorphGNT, J. Tauber, CC BY-SA</a>
+<button onclick="show('home')">‹ Chapelle</button></section>
+<section hidden id="prefs"><button onclick="show('home')">‹ Chapelle</button>
+<label>Silence minimum après les accords (min)<input id="quiet" type="number" min="0" max="60" step="1"></label>
+<button id="dim" onclick="flip('dim')"></button><button id="son" onclick="flip('son')"></button>
+<p>Après 20 s de prière, toucher l’écran pour le réveiller. Si le silence demandé dépasse la durée, toute la séance se déroule en silence.</p></section>
 <section hidden id="session"><small id="label"></small><output id="clock"></output><p id="verse"></p><button hidden id="musicBtn" onclick="switchMusic()"></button><div><button id="pauseBtn" onclick="toggle()">Pause</button><button onclick="stopAll()">Terminer</button></div></section>
-<section hidden id="music"><button onclick="stopAll()">‹ Chapelle</button><article id="player"></article><div id="links"></div>
+<section hidden id="music"><button onclick="stopAll()">‹ Chapelle</button><article id="player"></article><button hidden id="repeat" onclick="repeatOne()">Répéter ce chant</button><div id="links"></div>
 <button onclick="liste('PLi7R80OHX-5aZeetHk1sUIMVqr5HZqDOe')">Taizé · Chants de Taizé</button>
 <button onclick="liste('PLGkF6dyeiGFLutxOjfA4-JhlEnKbvUYhq')">Glorious · Ruah</button>
 <button onclick="liste('PLLDnYiSbulVGS_LtogOBpE0tzGwAWsFx5')">Fraternité de Tibériade · Chants</button>
@@ -15,9 +28,9 @@
 <section hidden id="pec"><small>PRIE EN CHEMIN</small><p id="dateJour"></p><audio id="audio" controls style="width:100%"></audio><p id="etat"></p><a id="source">Site de Prie en Chemin</a><button onclick="el('audio').pause();show('home')">‹ Chapelle</button></section></main><script>
 const el=id=>document.getElementById(id)
 let mins=15,ctx,mode,left,end,paused,timer,voices=[],lock
-function show(id){window.scrollTo(0,0);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)}
+function show(id){if(id!=='gospel')silenceVoice();window.scrollTo(0,0);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)}
 for(let n of [5,15,30,45,60]){
-let b=document.createElement('button');b.textContent=n+'′';b.onclick=()=>{mins=n;for(let x of el('times').children)x.classList.toggle('on',x===b)};el('times').append(b);if(n===15)b.click()}
+let b=document.createElement('button');b.textContent=n+'′';b.onclick=()=>{mins=n;save('minutes',n);for(let x of el('times').children)x.classList.toggle('on',x===b)};el('times').append(b);if(n===Number(get("minutes",15)))b.click()}
 let music=true
 function musicButton(){
  el('musicBtn').hidden=mode!==2
@@ -49,26 +62,36 @@ function fond(t){
 }
 function sound(){ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}
 function tone(f,d,v,a){let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.value=f;o.connect(g).connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.00001,t+d);o.start();o.stop(t+d);voices.push(o);o.onended=()=>voices=voices.filter(x=>x!==o)}
-function bell(){tone(523,4,.065,.02);tone(786,3,.025,.02)}
+function bell(){if(!enabled('son'))return;tone(523,4,.065,.02);tone(786,3,.025,.02)}
 function hush(){voices.forEach(o=>o.stop());voices=[]}
 const steps=['Me rendre présent à Dieu. Lui demander sa lumière.','Pour quoi ai-je envie de dire merci aujourd’hui ?','Revoir ma journée. Où ai-je goûté la paix ? Qu’est-ce qui m’a troublé ?','Pour quoi ai-je besoin de demander pardon ?','Confier demain au Seigneur. Quel petit pas puis-je faire ?']
 let chord
-function start(m){sound();mode=m;music=true;musicButton();left=mins*60;paused=false;chord=-1;end=Date.now()+left*1000;show('session');el('pauseBtn').hidden=false;el('pauseBtn').textContent='Pause';bell();tick();timer=setInterval(tick,250);navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}
+function start(m){sound();mode=m;music=true;musicButton();left=mins*60;intro=Math.min(120,Math.max(0,left-60*Number(el('quiet').value)));paused=false;chord=-1;end=Date.now()+left*1000;show('session');wake();el('pauseBtn').hidden=false;el('pauseBtn').textContent='Pause';bell();tick();timer=setInterval(tick,250);navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})}
 function tick(){if(paused)return;left=Math.max(0,Math.ceil((end-Date.now())/1000));let t=mins*60-left
 el('clock').textContent=[Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':')
-el('label').textContent=mode===2?'RELECTURE':mode===1&&t<120?'ACCORDS DOUX':'SILENCE'
+el('label').textContent=mode===2?'RELECTURE':mode===1&&t<intro?'ACCORDS DOUX':'SILENCE'
 el('verse').textContent=mode===2?steps[Math.min(4,Math.floor(t/(mins*12)))]:t<10?'Me voici, Seigneur.':''
 if(mode===2)fond(t)
-if(mode===1&&t<120&&chord!==Math.floor(t/10)){chord=Math.floor(t/10);for(let f of [[196,247,294],[165,196,247],[131,196,247],[147,220,294]][chord%4])tone(f,Math.min(14,120-t),.033,Math.min(2,(120-t)/2))}
-if(!left){clearInterval(timer);el('musicBtn').hidden=true;hush();bell();lock?.release();el('pauseBtn').hidden=true;el('verse').textContent='Amen.'}}
-function toggle(){if(paused){end=Date.now()+left*1000;chord=-1;sound()}else hush();paused=!paused;el('pauseBtn').textContent=paused?'Reprendre':'Pause'}
-function stopAll(){clearInterval(timer);lock?.release();hush();el('player').replaceChildren();el('links').replaceChildren();show('home')}
+if(mode===1&&t<intro&&chord!==Math.floor(t/10)){chord=Math.floor(t/10);for(let f of [[196,247,294],[165,196,247],[131,196,247],[147,220,294]][chord%4])tone(f,Math.min(14,intro-t),.033,Math.min(2,(intro-t)/2))}
+if(!left){clearInterval(timer);wake();el('musicBtn').hidden=true;hush();bell();lock?.release();el('pauseBtn').hidden=true;el('verse').textContent='Amen.'}}
+function toggle(){if(paused){end=Date.now()+left*1000;chord=-1;sound()}else hush();paused=!paused;wake();el('pauseBtn').textContent=paused?'Reprendre':'Pause'}
+function stopAll(){clearInterval(timer);lock?.release();hush();repeatOff();el('player').replaceChildren();el('links').replaceChildren();show('home');wake()}
 try{el('url').value=localStorage.playlist||''}catch{}
 el('form').onsubmit=e=>{e.preventDefault();let id=new URL(el('url').value).searchParams.get('list');if(!id||!/^[-_a-zA-Z0-9]+$/.test(id)){el('msg').textContent='Utiliser un lien contenant list=…';return}
 liste(id)}
-function liste(id){
+let yt,repeatId
+function repeatOff(){clearInterval(repeatId);repeatId=null;el('repeat').hidden=true;el('repeat').textContent='Répéter ce chant';yt?.destroy?.();yt=null}
+function repeatOne(){
+if(repeatId){clearInterval(repeatId);repeatId=null;el('repeat').textContent='Répéter ce chant';return}
+let index=yt?.getPlaylistIndex?.()
+if(!(index>=0)){el('repeat').textContent='Lancer la vidéo puis réessayer';return}
+el('repeat').textContent='Arrêter la répétition'
+repeatId=setInterval(()=>{if(yt?.getPlaylistIndex?.()!==index||yt?.getPlayerState?.()===0)yt?.playVideoAt?.(index)},400)}
+function hookYT(){let f=el('player').querySelector('iframe');if(f&&window.YT?.Player&&!yt)yt=new YT.Player(f,{events:{onReady:()=>el('repeat').hidden=false}})}
+window.onYouTubeIframeAPIReady=hookYT
+function liste(id){repeatOff();
 let link=document.createElement('a');link.href='https://www.youtube.com/playlist?list='+id;link.textContent='Ouvrir sur YouTube ↗';el('links').replaceChildren(link)
-let frame=document.createElement('iframe');frame.title='YouTube';frame.allowFullscreen=true;frame.src='https://www.youtube.com/embed/videoseries?list='+id;frame.allow='encrypted-media; autoplay';el('player').replaceChildren(frame);window.scrollTo(0,0);el('msg').textContent='Appuyer sur ▶ dans la vidéo. Publicité possible.';try{localStorage.playlist='https://www.youtube.com/playlist?list='+id}catch{}}
+let frame=document.createElement('iframe');frame.title='YouTube';frame.allowFullscreen=true;frame.src='https://www.youtube.com/embed/videoseries?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin)+'&list='+id;frame.allow='encrypted-media; autoplay';el('player').replaceChildren(frame);if(!document.getElementById("ytsdk")){let s=document.createElement("script");s.id="ytsdk";s.src="https://www.youtube.com/iframe_api";document.head.append(s)}hookYT();window.scrollTo(0,0);el('msg').textContent='Appuyer sur ▶ dans la vidéo. Publicité possible.';try{localStorage.playlist='https://www.youtube.com/playlist?list='+id}catch{}}
 const jour=()=>new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}).replaceAll('/','-')
 let jours={'22-12-2026':'https://cdn.prayasyougo.org/prayers/media/e5f73eb3-0e24-49f9-8753-3ea408d7151e.mp3'}
 async function charger(){
@@ -87,4 +110,67 @@ a.hidden=false;a.src=jours[d];e.textContent=''
 a.onerror=()=>e.textContent='Audio indisponible. Essayer le site officiel.'
 try{await a.play()}catch{e.textContent='Appuyer sur ▶ pour écouter.'}
 }
+function get(k,d){try{return localStorage.getItem('chap.'+k)??d}catch{return d}}
+function save(k,v){try{localStorage.setItem('chap.'+k,v)}catch{}}
+const enabled=k=>get(k,'1')==='1'
+function flip(k){save(k,enabled(k)?'0':'1');prefs()}
+function prefs(){for(let k of ['dim','son'])el(k).textContent=(k==='dim'?'Écran tamisé':'Cloche')+(enabled(k)?' · oui':' · non')}
+prefs()
+el('quiet').value=get('quiet',0)
+el('quiet').onchange=function(){this.value=Math.max(0,Math.min(60,Math.round(+this.value||0)));save('quiet',this.value)}
+let intro=120,shade
+function wake(){clearTimeout(shade);document.body.classList.remove('dark')
+if(enabled('dim')&&!el('session').hidden&&left>0&&!paused)shade=setTimeout(()=>document.body.classList.add('dark'),20000)}
+document.addEventListener('click',e=>{if(document.body.classList.contains('dark')){e.stopPropagation();e.preventDefault()}wake()},true)
+for(let [k,d] of [['scrollUp',-1],['scrollDown',1]])window.addEventListener(k,()=>{wake();window.scrollBy(0,d*68)})
+const colors={violet:'#d6a4ff',vert:'#80cf96',rouge:'#ff817b',rose:'#ffaaca',blanc:'#fff',or:'#ffd67a'}
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Paris'})
+let selection,fr='',gr='',mot='',greek=false,serial=0,reading=false
+function silenceVoice(){reading=false;window.speechSynthesis?.cancel();el('talk').textContent='Écouter en français'}
+function speak(){if(reading)return silenceVoice()
+try{const u=new SpeechSynthesisUtterance(fr);u.lang='fr-FR';u.rate=.88;u.onend=()=>{reading=false;el('talk').textContent='Écouter en français'};u.onerror=()=>{reading=false;el('talk').textContent='Voix indisponible · réessayer'};reading=true;el('talk').textContent='Arrêter la lecture';window.speechSynthesis.speak(u)}catch{reading=false;el('talk').textContent='Voix indisponible'}}
+function dayMove(n){let d=new Date((n?selection:today())+'T12:00Z');d.setUTCDate(d.getUTCDate()+n);readDay(d.toISOString().slice(0,10))}
+function langue(g){greek=g;el('passage').textContent=g?gr:fr;el('word').textContent=mot;el('passage').lang=g?'el':'fr'}
+const dict={'κύριος':'Seigneur','θεός':'Dieu','ψυχή':'âme','λέγω':'dire','ἀκούω':'écouter','πίστις':'foi','ἔρχομαι':'venir','ἄνθρωπος':'être humain','Ἰησοῦς':'Jésus','πατήρ':'père','λόγος':'parole','ἀγάπη':'amour','ζωή':'vie','καρδία':'cœur','φῶς':'lumière','εἰρήνη':'paix','ὁράω':'voir','μαθητής':'disciple','πνεῦμα':'esprit','υἱός':'fils','οὐρανός':'ciel','ἡμέρα':'jour','κόσμος':'monde','δίδωμι':'donner','βασιλεία':'royaume','ἔχω':'avoir','ποιέω':'faire','γυνή':'femme','ἀδελφός':'frère','πόλις':'ville','ὄνομα':'nom','ὁδός':'chemin','ἄγγελος':'ange','εἰμί':'être','μεγαλύνω':'magnifier'}
+function forme(c){return [...c].map((x,i)=>[{}, {P:'présent',I:'imparfait',A:'aoriste',F:'futur',X:'parfait',Y:'plus-que-parfait'},{A:'actif',M:'moyen',P:'passif'},{I:'indicatif',D:'impératif',S:'subjonctif',P:'participe',N:'infinitif',O:'optatif'},{N:'nominatif',G:'génitif',D:'datif',A:'accusatif',V:'vocatif'},{S:'singulier',P:'pluriel'},{M:'masculin',F:'féminin',N:'neutre'},{}][i]?.[x]||(i===0&&x!=='-'?x+'ᵉ pers.':'')).filter(Boolean).join(' · ')}
+function parseRef(ref){
+let m=ref.replace(/\s/g,'').replace(/[–—]/g,'-').match(/^(Mt|Mc|Lc|Jn)(\d+),(.+)$/)
+if(!m)throw Error()
+let chapter=+m[2],ranges=m[3].replace(/[a-d]/g,'').split(/[.;]/).filter(Boolean).map(part=>{
+let r=part.match(/^(?:(\d+),)?(\d+)(?:-(?:(\d+),)?(\d+))?$/);if(!r)throw Error()
+let first=+(r[1]||chapter)*100+(+r[2]);chapter=+(r[3]||r[1]||chapter);return [first,chapter*100+(+(r[4]||r[2]))]})
+return [{Mt:'61-Mt',Mc:'62-Mk',Lc:'63-Lk',Jn:'64-Jn'}[m[1]],ranges]}
+async function passage(r){
+silenceVoice();let id=++serial
+el('ref').textContent=r.ref
+fr=new DOMParser().parseFromString(r.contenu.replace(/<br\s*\/?>|<\/p>/gi,'\n'),'text/html').body.textContent.replace(/[^\S\n]+/g,' ').trim()
+gr='Chargement…';mot='';el('talk').disabled=false;langue(false)
+try{
+let [book,ranges]=parseRef(r.ref)
+let response=await fetch('https://raw.githubusercontent.com/morphgnt/sblgnt/master/'+book+'-morphgnt.txt')
+let lines=(await response.text()).split('\n').filter(l=>ranges.some(([a,b])=>+l.slice(2,6)>=a&&+l.slice(2,6)<=b)).map(l=>l.split(' '))
+if(id!==serial)return
+if(!lines.length)throw Error()
+let prev='',parts=[]
+for(let l of lines){if(prev!==l[0])parts.push('\n'+(+l[0].slice(4))+' ·');prev=l[0];parts.push(l[3])}
+gr=parts.join(' ').trim()
+let w=lines.find(l=>dict[l[6]])||lines.find(l=>/^[NV]/.test(l[1]))
+if(w)mot=w[4]+' · '+w[6]+(dict[w[6]]?' · '+dict[w[6]]:'')+'\n'+forme(w[2])
+if(/[0-9][a-d]/.test(r.ref))gr='Versets entiers\n'+gr
+}catch{if(id!==serial)return;gr='Correspondance grecque indisponible pour cette lecture.'}
+langue(greek)}
+async function readDay(d){
+selection=d;el('datePick').value=d;silenceVoice();serial++;fr=gr=mot='';langue(false)
+el('mass').hidden=true;el('talk').disabled=true;el('ref').textContent='';el('feast').textContent='Chargement…'
+el('aelf').href='https://www.aelf.org/'+d+'/romain/messe'
+try{let data=await (await fetch('https://api.aelf.org/v1/messes/'+d+'/france')).json()
+if(selection!==d)return
+let i=data.informations,c=i.couleur||'',title=[...new Set([i.ligne1,i.ligne2,i.degre,c].filter(Boolean))].join(' · ')
+el('feast').textContent=title;el('feast').style.color=colors[c]||'#fff'
+if(d===today()){el('gbtn').textContent='● Évangile · Calendrier';el('gbtn').style.color=colors[c]||'#fff'}
+let list=data.messes.flatMap(m=>m.lectures.filter(r=>r.type==='evangile').map(r=>({...r,nom:m.nom})))
+if(!list.length)throw Error()
+let box=el('mass');box.replaceChildren(...list.map((r,j)=>new Option(r.nom+' · '+r.ref,j)));box.hidden=list.length===1;box.onchange=()=>passage(list[box.value]);passage(list[0])
+}catch{if(selection===d)el('feast').textContent='Lecture indisponible · consulter l’AELF'}}
+readDay(today())
 </script></html>
