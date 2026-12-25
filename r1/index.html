@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Chapelle · r1</title>
+<link rel="icon" href="../chapelle.svg">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;width:100%;margin:0;overflow:hidden;background:#0b1210;color:#fff4db;font:13px/1.3 system-ui,sans-serif;text-align:center}
+body{display:flex;flex-direction:column;width:240px;height:282px}
+header{flex:0 0 27px;display:flex;align-items:center;gap:4px;padding:0 5px;border-bottom:1px solid #1d2b27}
+header button{flex:0 0 auto;width:26px;height:22px;padding:0;font-size:16px;line-height:1;border-radius:7px;visibility:hidden}
+header button.on{visibility:visible}
+header span{flex:1;font:12px/1 Georgia,serif;color:#efbd7c;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 6px 8px;scrollbar-width:none}
+main::-webkit-scrollbar{display:none}
+button{font:inherit;border:0;border-radius:10px;background:#243631;color:inherit;padding:7px 4px;margin:2px 0;width:100%;min-height:30px;touch-action:manipulation}
+button:active,button.on{background:#efbd7c;color:#182722}
+button:disabled{opacity:.45}
+h2{font:14px/1.25 Georgia,serif;margin:6px 0 4px;color:#efbd7c}
+small{color:#efbd7c;letter-spacing:1px}
+.row{display:flex;gap:4px}
+.row>*{flex:1;margin:2px 0}
+#passage{white-space:pre-line;text-align:left;font:14.5px/1.42 Georgia,serif;overflow-wrap:anywhere;margin:6px 2px}
+#feast{font-size:11.5px;min-height:15px;margin:2px 0}
+#ref{font:13px Georgia,serif;color:#efbd7c;margin:0 0 4px}
+#msg,#etat{font-size:12px;color:#d8c6a4;margin:4px 1px}
+output{font:30px/1.1 monospace;display:block;margin:8px 0 4px}
+#verse{font:14px/1.35 Georgia,serif;min-height:36px;margin:4px 2px}
+#player{height:132px;margin:3px 0}
+#player iframe{width:100%;height:100%;border:0;border-radius:8px;background:#000}
+#label{display:block;margin-top:4px}
+body.dark main{opacity:.12}
+main{transition:opacity 1s}
+.vsep{height:5px}
+</style>
+<header><button id="back" class="on" onclick="goBack()">‹</button><span id="ttl">CHAPELLE</span><button style="visibility:hidden">‹</button></header>
+<main id="scroll">
+<section id="home">
+  <button onclick="openGospel()">Évangile du jour</button>
+  <button onclick="openPec()">Prie en Chemin · aujourd’hui</button>
+  <button onclick="openMusic()">Musique · Taizé · Glorious</button>
+  <div class="vsep"></div>
+  <div class="row" id="times"></div>
+  <button onclick="start(0)">Silence</button>
+  <button onclick="start(1)">Accords doux · puis silence</button>
+  <button onclick="start(2)">Relire ma journée · musique douce</button>
+</section>
+<section id="gospel" hidden>
+  <div class="row"><button onclick="dayMove(-1)">‹</button><button onclick="dayMove(0)">Aujourd’hui</button><button onclick="dayMove(1)">›</button></div>
+  <aside id="feast">Chargement…</aside>
+  <h2 id="ref"></h2>
+  <button id="massBtn" hidden onclick="nextMass()"></button>
+  <button id="talk" onclick="speak()">Écouter en français</button>
+  <article id="passage"></article>
+</section>
+<section id="pec" hidden>
+  <small>PRIE EN CHEMIN</small>
+  <p id="dateJour"></p>
+  <button id="playBtn" onclick="toggleAudio()">Chargement…</button>
+  <p id="etat"></p>
+  <a id="source" style="font-size:11px;color:#efbd7c"></a>
+  <audio id="audio" preload="none"></audio>
+</section>
+<section id="music" hidden>
+  <div id="plList">
+    <button onclick="liste('PLi7R80OHX-5aZeetHk1sUIMVqr5HZqDOe')">Taizé · Chants de Taizé</button>
+    <button onclick="liste('PLGkF6dyeiGFLutxOjfA4-JhlEnKbvUYhq')">Glorious · Ruah</button>
+    <button onclick="liste('PLLDnYiSbulVGS_LtogOBpE0tzGwAWsFx5')">Fraternité de Tibériade · Chants</button>
+    <p id="msg">Choisir une playlist. Publicité possible.</p>
+  </div>
+  <div id="plPlay" hidden>
+    <div id="player"></div>
+    <button onclick="closePlayer()">‹ Playlists</button>
+  </div>
+</section>
+<section id="session" hidden>
+  <small id="label"></small>
+  <output id="clock"></output>
+  <p id="verse"></p>
+  <button hidden id="musicBtn" onclick="switchMusic()"></button>
+  <div class="row"><button id="pauseBtn" onclick="toggle()">Pause</button><button onclick="stopAll()">Terminer</button></div>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const $=s=>document.querySelector(s)
+let page='home',mins=15,ctx,mode,left,end,paused,timer,voices=[],lock,chord,intro
+function setHeader(t,back){el('ttl').textContent=t;el('back').classList.toggle('on',back)}
+function show(id){
+  if(id!=='gospel'&&id!=='pec')silenceVoice()
+  page=id
+  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==id)
+  el('scroll').scrollTop=0
+  const titles={home:'CHAPELLE',gospel:'ÉVANGILE',pec:'PRIE EN CHEMIN',music:'MUSIQUE',session:'PRIÈRE'}
+  setHeader(titles[id]||'CHAPELLE',id!=='home')
+  wake()
+}
+function goBack(){ if(page==='session')return; stopAll() }
+/* roue de défilement */
+window.addEventListener('scrollUp',()=>{wake();el('scroll').scrollBy(0,-62)})
+window.addEventListener('scrollDown',()=>{wake();el('scroll').scrollBy(0,62)})
+window.addEventListener('sideClick',()=>{wake()})
+/* stockage */
+function get(k,d){try{return localStorage.getItem('chap.'+k)??d}catch{return d}}
+function save(k,v){try{localStorage.setItem('chap.'+k,v)}catch{}}
+/* temps de prière */
+;[5,15,30,45,60].forEach(n=>{
+  const b=document.createElement('button');b.textContent=n+'′'
+  b.onclick=()=>{mins=n;save('minutes',n);for(const x of el('times').children)x.classList.toggle('on',x===b)}
+  el('times').append(b); if(n===Number(get('minutes',15)))b.click()
+})
+let music=true
+function musicButton(){el('musicBtn').hidden=mode!==2;el('musicBtn').textContent=music?'Couper la musique':'Activer la musique'}
+function switchMusic(){music=!music;musicButton();chord=-1;if(!music)hush();else if(!paused){sound();tick()}}
+function fond(t){
+  const n=Math.floor(t/12); if(!music||chord===n||left<=0)return; chord=n
+  const score=[[50,57,64,66],[47,54,62,69],[43,50,59,66],[45,52,59,62],[50,57,61,66],[42,49,57,64],[43,50,59,62],[45,52,57,64]]
+  const duration=Math.min(left,19-t%12)
+  score[n%score.length].forEach((note,i)=>{
+    const o=ctx.createOscillator(),g=ctx.createGain(),now=ctx.currentTime
+    o.frequency.value=440*2**((note-69)/12);o.connect(g).connect(ctx.destination)
+    const peak=[.024,.018,.014,.009][i]
+    g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(peak,now+Math.min(duration*.42,4+i));g.gain.linearRampToValueAtTime(peak*.85,now+duration*.62);g.gain.linearRampToValueAtTime(0,now+duration)
+    o.start();o.stop(now+duration);voices.push(o);o.onended=()=>voices=voices.filter(x=>x!==o)
+  })
+}
+function sound(){ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}
+function tone(f,d,v,a){let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.value=f;o.connect(g).connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.00001,t+d);o.start();o.stop(t+d);voices.push(o);o.onended=()=>voices=voices.filter(x=>x!==o)}
+function bell(){tone(523,4,.065,.02);tone(786,3,.025,.02)}
+function hush(){voices.forEach(o=>{try{o.stop()}catch{}});voices=[]}
+const steps=['Me rendre présent à Dieu. Lui demander sa lumière.','Pour quoi ai-je envie de dire merci aujourd’hui ?','Revoir ma journée. Où ai-je goûté la paix ? Qu’est-ce qui m’a troublé ?','Pour quoi ai-je besoin de demander pardon ?','Confier demain au Seigneur. Quel petit pas puis-je faire ?']
+function start(m){
+  sound();mode=m;music=true;musicButton();left=mins*60;intro=Math.min(120,Math.max(0,left));paused=false;chord=-1;end=Date.now()+left*1000
+  show('session');el('pauseBtn').textContent='Pause';bell();tick();timer=setInterval(tick,250)
+  navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{})
+}
+function tick(){
+  if(paused)return
+  left=Math.max(0,Math.ceil((end-Date.now())/1000));let t=mins*60-left
+  el('clock').textContent=[Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':')
+  el('label').textContent=mode===2?'RELECTURE':mode===1&&t<intro?'ACCORDS DOUX':'SILENCE'
+  el('verse').textContent=mode===2?steps[Math.min(4,Math.floor(t/(mins*12)))]:t<10?'Me voici, Seigneur.':''
+  if(mode===2)fond(t)
+  if(mode===1&&t<intro&&chord!==Math.floor(t/10)){chord=Math.floor(t/10);for(const f of [[196,247,294],[165,196,247],[131,196,247],[147,220,294]][chord%4])tone(f,Math.min(14,intro-t),.033,Math.min(2,(intro-t)/2))}
+  if(!left){clearInterval(timer);wake();el('musicBtn').hidden=true;hush();bell();lock?.release();el('pauseBtn').hidden=true;el('verse').textContent='Amen.'}
+}
+function toggle(){
+  if(paused){end=Date.now()+left*1000;chord=-1;sound()}else hush()
+  paused=!paused;wake();el('pauseBtn').textContent=paused?'Reprendre':'Pause'
+}
+function stopAll(){
+  clearInterval(timer);lock?.release();hush();repeatOff()
+  el('player').replaceChildren();el('plPlay').hidden=true;el('plList').hidden=false;el('plList').style.display=''
+  el('audio').pause();el('audio').removeAttribute('src')
+  show('home')
+}
+let shade
+function wake(){
+  clearTimeout(shade);document.body.classList.remove('dark')
+  if(page==='session'&&left>0&&!paused)shade=setTimeout(()=>document.body.classList.add('dark'),20000)
+}
+document.addEventListener('click',e=>{if(document.body.classList.contains('dark')){e.stopPropagation();e.preventDefault()}wake()},true)
+/* date (Paris) */
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Paris'})
+const jour=()=>today().split('-').reverse().join('-')
+/* Prie en Chemin */
+let jours={}
+async function charger(){
+  for(const path of ['../jours.json','https://raw.githubusercontent.com/dmarquesgasparsj/chapelle/main/jours.json']){
+    try{const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(5500)});Object.assign(jours,await r.json());if(jours[jour()])return}catch{}
+  }
+}
+charger()
+async function openPec(){
+  show('pec')
+  const a=el('audio'),d=jour(),e=el('etat')
+  el('dateJour').textContent=d.split('-').reverse().join('/')
+  el('source').textContent='Source : prieenchemin.org'
+  el('playBtn').textContent='Chargement…';el('playBtn').disabled=true
+  if(!jours[d])await charger()
+  if(page!=='pec')return
+  if(!jours[d]){el('playBtn').textContent='Indisponible';e.textContent='Méditation indisponible aujourd’hui.';return}
+  a.src=jours[d];a.onplaying=()=>{el('playBtn').textContent='Pause';e.textContent='Lecture en cours'}
+  a.onpause=()=>{el('playBtn').textContent='Écouter';e.textContent='Pause'}
+  a.onended=()=>{el('playBtn').textContent='Réécouter';e.textContent='Fin de la méditation'}
+  a.onerror=()=>{el('playBtn').textContent='Réessayer';e.textContent='Audio indisponible.'}
+  el('playBtn').disabled=false;el('playBtn').textContent='Écouter'
+  e.textContent=''
+  try{await a.play()}catch{el('playBtn').textContent='Écouter'}
+}
+function toggleAudio(){const a=el('audio');if(a.paused)a.play().catch(()=>el('etat').textContent='Appuyer à nouveau pour écouter.');else a.pause()}
+/* musique YouTube */
+let repeatId,yt
+function repeatOff(){clearInterval(repeatId);repeatId=null}
+function closePlayer(){repeatOff();el('player').replaceChildren();el('plPlay').hidden=true;el('plList').hidden=false;el('msg').textContent='Choisir une playlist. Publicité possible.'}
+function liste(id){
+  repeatOff()
+  el('plList').hidden=true;el('plPlay').hidden=false
+  const f=document.createElement('iframe');f.title='YouTube';f.allowFullscreen=true;f.allow='encrypted-media; autoplay'
+  f.src='https://www.youtube.com/embed/videoseries?playsinline=1&list='+encodeURIComponent(id)
+  el('player').replaceChildren(f)
+  el('scroll').scrollTop=0
+}
+/* évangile AELF */
+const colors={violet:'#d6a4ff',vert:'#80cf96',rouge:'#ff817b',rose:'#ffaaca',blanc:'#fff',or:'#ffd67a'}
+let selection,fr='',serial=0,masses=[],massIdx=0,reading=false
+function silenceVoice(){reading=false;window.speechSynthesis?.cancel();const t=el('talk');if(t)t.textContent='Écouter en français'}
+function speak(){if(reading)return silenceVoice()
+  try{const u=new SpeechSynthesisUtterance(fr);u.lang='fr-FR';u.rate=.88;u.onend=()=>{reading=false;el('talk').textContent='Écouter en français'};u.onerror=()=>{reading=false;el('talk').textContent='Voix indisponible · réessayer'};reading=true;el('talk').textContent='Arrêter';window.speechSynthesis.speak(u)}
+  catch{reading=false;el('talk').textContent='Voix indisponible'}}
+function openGospel(){show('gospel');readDay(today())}
+function dayMove(n){let d=new Date((n?(selection||today()):today())+'T12:00Z');d.setUTCDate(d.getUTCDate()+n);readDay(d.toISOString().slice(0,10))}
+function nextMass(){if(!masses.length)return;massIdx=(massIdx+1)%masses.length;passage(masses[massIdx])}
+async function readDay(d){
+  selection=d;silenceVoice();serial++;fr=''
+  el('feast').textContent='Chargement…';el('ref').textContent='';el('passage').textContent='';el('talk').disabled=true;el('massBtn').hidden=true
+  masses=[];massIdx=0
+  try{
+    const data=await (await fetch('https://api.aelf.org/v1/messes/'+d+'/france')).json()
+    if(selection!==d)return
+    const i=data.informations,c=i.couleur||''
+    el('feast').textContent=[...new Set([i.ligne1,i.ligne2,i.degre,c].filter(Boolean))].join(' · ')
+    el('feast').style.color=colors[c]||'#fff'
+    masses=data.messes.flatMap(m=>m.lectures.filter(r=>r.type==='evangile').map(r=>({...r,nom:m.nom})))
+    if(!masses.length)throw Error()
+    el('massBtn').hidden=masses.length<2;el('massBtn').textContent='Autre messe ›'
+    passage(masses[0])
+  }catch{if(selection===d)el('feast').textContent='Lecture indisponible · réessayer'}
+}
+function passage(r){
+  silenceVoice();const id=++serial
+  el('ref').textContent=r.ref
+  const box=document.createElement('div');box.innerHTML=r.contenu.replace(/<br\s*\/?>|<\/p>/gi,'\n')
+  fr=box.textContent.replace(/[^ \S\n]+/g,' ').trim()
+  el('passage').textContent=fr;el('talk').disabled=false;el('talk').textContent='Écouter en français'
+  el('scroll').scrollTop=0
+}
+show('home')
+</script>
+</html>
